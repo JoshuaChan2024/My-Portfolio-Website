@@ -10,6 +10,8 @@
     (function () {
       var t = null; try { t = localStorage.getItem("theme"); } catch (e) {}
       document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+      var p = null; try { p = localStorage.getItem("palette"); } catch (e) {}
+      document.documentElement.setAttribute("data-palette", p === "nebula" || p === "signature" ? p : "midnight");
     })();
   </script>
 </head>
@@ -27,7 +29,10 @@
         <li><a href="../about.html" data-page-link="about">About Me</a></li>
         <li><a href="../contact.html" data-page-link="contact">Contact Us</a></li>
       </ul>
-      <button class="theme-toggle" aria-label="Toggle dark mode"></button>
+      <div class="nav-appearance-controls">
+        <button class="palette-toggle" type="button" data-palette-toggle aria-label="Switch to Nebula color palette">Midnight</button>
+        <button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
+      </div>
     </div>
   </header>
 

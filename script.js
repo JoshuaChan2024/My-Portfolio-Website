@@ -6,6 +6,62 @@
    ===================================================== */
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pageTransitionKey = "portfolioPageTransitionPending";
+const navSelectionKey = "portfolioPreviousNavPage";
+let pageTransitionPending = false;
+const PALETTE_COLORS = {
+  midnight: ["#0F3561", "#13437B", "#1C65B9", "#3782C2", "#3350FF", "#05A6FF", "#002FC4"],
+  nebula: ["#2C1E5C", "#4B0082", "#8B008B", "#9B30FF", "#C71585", "#7868EE", "#1E3A5F"],
+  signature: ["#ABD613", "#7E9C0E", "#60770B", "#2E3905", "#C86FFF", "#9A08CE", "#4E0468"],
+};
+
+function getPaletteColors() {
+  return PALETTE_COLORS[document.documentElement.dataset.palette] || PALETTE_COLORS.midnight;
+}
+
+function playPalettePixelFade() {
+  if (reduceMotion) return;
+
+  const previousOverlay = document.querySelector(".palette-pixel-overlay");
+  if (previousOverlay) previousOverlay.remove();
+
+  const pixelSize = 48;
+  const columns = Math.ceil(window.innerWidth / pixelSize);
+  const rows = Math.ceil(window.innerHeight / pixelSize);
+  const maxDistance = Math.hypot(window.innerWidth / 2, window.innerHeight / 2) || 1;
+  const colors = getPaletteColors();
+  const overlay = document.createElement("div");
+  let remaining = columns * rows;
+
+  overlay.className = "palette-pixel-overlay";
+
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = column * pixelSize;
+      const y = row * pixelSize;
+      const width = Math.min(pixelSize, window.innerWidth - x);
+      const height = Math.min(pixelSize, window.innerHeight - y);
+      const distance = Math.hypot(x + width / 2 - window.innerWidth / 2, y + height / 2 - window.innerHeight / 2);
+      const pixel = document.createElement("span");
+
+      pixel.className = "palette-pixel";
+      pixel.style.left = `${x}px`;
+      pixel.style.top = `${y}px`;
+      pixel.style.width = `${width}px`;
+      pixel.style.height = `${height}px`;
+      pixel.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+      pixel.style.setProperty("--pixel-delay", `${(distance / maxDistance * 0.2 + Math.random() * 0.08).toFixed(2)}s`);
+      pixel.addEventListener("animationend", () => {
+        pixel.remove();
+        remaining--;
+        if (remaining === 0) overlay.remove();
+      }, { once: true });
+      overlay.append(pixel);
+    }
+  }
+
+  if (remaining > 0) document.body.append(overlay);
+}
 
 /* -----------------------------------------------------
    0. HOMEPAGE STARTUP INTRO
@@ -19,6 +75,13 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
   function playIntro() {
     const currentIntro = document.getElementById("boot-intro");
     if (!currentIntro) return;
+
+    try {
+      if (pageTransitionPending || sessionStorage.getItem(pageTransitionKey) === "true") {
+        currentIntro.classList.add("is-finished");
+        return;
+      }
+    } catch (e) {}
 
     if (playedInDocument) {
       currentIntro.classList.add("is-finished");
@@ -147,6 +210,47 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
 })();
 
 /* -----------------------------------------------------
+   1a. COLOR PALETTE
+   Midnight is the default palette; the choice is remembered.
+   ----------------------------------------------------- */
+(function () {
+  const root = document.documentElement;
+  const paletteNames = ["midnight", "nebula", "signature"];
+  root.dataset.palette = paletteNames.includes(root.dataset.palette) ? root.dataset.palette : "midnight";
+  const buttons = document.querySelectorAll("[data-palette-toggle]");
+
+  function updateButtons() {
+    const currentIndex = paletteNames.indexOf(root.dataset.palette);
+    const current = paletteNames[currentIndex];
+    const next = paletteNames[(currentIndex + 1) % paletteNames.length];
+    const currentName = current.charAt(0).toUpperCase() + current.slice(1);
+    const nextName = next.charAt(0).toUpperCase() + next.slice(1);
+    buttons.forEach((button) => {
+      button.textContent = currentName;
+      button.setAttribute("aria-label", `Current palette: ${currentName}. Switch to ${nextName}.`);
+    });
+  }
+
+  updateButtons();
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const currentIndex = paletteNames.indexOf(root.dataset.palette);
+      root.dataset.palette = paletteNames[(currentIndex + 1) % paletteNames.length];
+      try { localStorage.setItem("palette", root.dataset.palette); } catch (e) {}
+      updateButtons();
+      document.dispatchEvent(new Event("palettechange"));
+      playPalettePixelFade();
+
+      if (!reduceMotion) {
+        document.body.classList.remove("palette-flow-up");
+        void document.body.offsetWidth;
+        document.body.classList.add("palette-flow-up");
+      }
+    });
+  });
+})();
+
+/* -----------------------------------------------------
    1b. FIXED NAV HEIGHT
    The nav is fixed to the top, so the page gets padding
    equal to its real height (it can wrap on phones).
@@ -175,6 +279,99 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
 })();
 
 /* -----------------------------------------------------
+   2a. NAV SELECTION TRANSITION
+   Slide the active highlight from the previous page item.
+   ----------------------------------------------------- */
+(function () {
+  let previousPage = null;
+  try {
+    previousPage = sessionStorage.getItem(navSelectionKey);
+    sessionStorage.removeItem(navSelectionKey);
+  } catch (e) {}
+
+  const page = document.body.dataset.page;
+  if (reduceMotion || !previousPage || previousPage === page) return;
+
+  const navLinks = document.querySelector(".nav-links");
+  const previousLink = navLinks && navLinks.querySelector(`[data-page-link="${previousPage}"]`);
+  const activeLink = navLinks && navLinks.querySelector(`[data-page-link="${page}"]`);
+  if (!navLinks || !previousLink || !activeLink) return;
+
+  const navRect = navLinks.getBoundingClientRect();
+  const from = previousLink.getBoundingClientRect();
+  const to = activeLink.getBoundingClientRect();
+  const indicator = document.createElement("span");
+
+  indicator.className = "nav-selection-indicator";
+  indicator.style.left = `${from.left - navRect.left}px`;
+  indicator.style.top = `${from.top - navRect.top}px`;
+  indicator.style.width = `${from.width}px`;
+  indicator.style.height = `${from.height}px`;
+  indicator.style.setProperty("--selection-dx", `${to.left - from.left}px`);
+  indicator.style.setProperty("--selection-dy", `${to.top - from.top}px`);
+  indicator.style.setProperty("--selection-width", `${to.width}px`);
+  indicator.style.setProperty("--selection-height", `${to.height}px`);
+  indicator.addEventListener("animationend", () => {
+    indicator.remove();
+    navLinks.classList.remove("is-transitioning");
+  }, { once: true });
+
+  navLinks.classList.add("is-transitioning");
+  navLinks.append(indicator);
+})();
+
+/* -----------------------------------------------------
+   2b. PAGE ARRIVAL
+   Animate the main content after same-site navigation.
+   ----------------------------------------------------- */
+(function () {
+  let arrivedFromNavigation = false;
+  try {
+    arrivedFromNavigation = sessionStorage.getItem(pageTransitionKey) === "true";
+    sessionStorage.removeItem(pageTransitionKey);
+  } catch (e) {}
+  pageTransitionPending = arrivedFromNavigation;
+
+  const main = document.querySelector("main");
+  if (arrivedFromNavigation && main && !reduceMotion) {
+    const page = document.body.dataset.page;
+    const columns = page === "about"
+      ? document.querySelectorAll(".about-grid > .about-column")
+      : page === "contact"
+        ? document.querySelectorAll(".contact-grid > *")
+        : null;
+
+    if (columns && columns.length === 2) {
+      columns.forEach((column, index) => {
+        column.classList.add("page-arrival-column", index === 0 ? "page-arrival-column--left" : "page-arrival-column--right");
+      });
+    } else if (page === "home") {
+      const heroContent = document.querySelector(".hero-grid");
+      if (heroContent) heroContent.classList.add("page-arrival");
+    } else {
+      main.classList.add("page-arrival");
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target instanceof Element)) return;
+
+    const link = event.target.closest("a[href]");
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+
+    const destination = new URL(link.href, window.location.href);
+    if (destination.origin !== window.location.origin) return;
+    if (destination.pathname === window.location.pathname && destination.search === window.location.search) return;
+
+    try {
+      sessionStorage.setItem(pageTransitionKey, "true");
+      sessionStorage.setItem(navSelectionKey, document.body.dataset.page);
+    } catch (e) {}
+  });
+})();
+
+/* -----------------------------------------------------
    3. SCROLL TRACKING
    Scrolling speeds up the stars and the button gradient.
    ----------------------------------------------------- */
@@ -196,15 +393,15 @@ let heroScrollBoost = 0;
 })();
 
 /* -----------------------------------------------------
-   4. AMBIENT PIXEL STARS AND ROTATING GRID
+   4. AMBIENT PIXEL STARS, SNAKE AND ROTATING GRID
    New effects are masked out of the homepage hero.
    ----------------------------------------------------- */
 (function () {
   const canvas = document.getElementById("stars");
   if (!canvas) return;
 
-  const STAR_COLORS = ["#ABD613", "#7E9C0E", "#C86FFF", "#60770B", "#2E3905", "#4E0468"];
-  const HERO_STAR_COLORS = ["#ABD613", "#C86FFF", "#9A08CE", "#7E9C0E", "#FFFFFF"];
+  let STAR_COLORS = getPaletteColors();
+  let HERO_STAR_COLORS = [...STAR_COLORS, "#FFFFFF"];
   const ctx = canvas.getContext("2d");
   const homeHero = document.body.dataset.page === "home"
     ? document.querySelector(".hero")
@@ -214,6 +411,23 @@ let heroScrollBoost = 0;
   let stars = [];
   let heroStars = [];
   let gridRotation = 0;
+  const SNAKE_CELL = 18;
+  const SNAKE_COUNT = 6;
+  const SNAKE_LENGTH = 10;
+  const SNAKE_DIRECTIONS = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 0, y: -1 },
+  ];
+  let snakes = [];
+
+  document.addEventListener("palettechange", () => {
+    STAR_COLORS = getPaletteColors();
+    HERO_STAR_COLORS = [...STAR_COLORS, "#FFFFFF"];
+    stars.forEach((star) => { star.color = STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)]; });
+    heroStars.forEach((star) => { star.color = HERO_STAR_COLORS[Math.floor(Math.random() * HERO_STAR_COLORS.length)]; });
+  });
 
   function createPixelStars(count) {
     return Array.from({ length: count }, () => ({
@@ -252,6 +466,113 @@ let heroScrollBoost = 0;
       ? createHeroStars(Math.min(220, Math.floor((w * h) / 9000)))
       : [];
     stars = createPixelStars(count);
+    resetSnake();
+  }
+
+  function resetSnake() {
+    const columns = Math.max(1, Math.floor(w / SNAKE_CELL));
+    const rows = Math.max(1, Math.floor(h / SNAKE_CELL));
+    const occupied = new Set();
+    snakes = [];
+
+    for (let index = 0; index < SNAKE_COUNT; index++) {
+      let snake = null;
+
+      for (let attempt = 0; attempt < 500 && !snake; attempt++) {
+        const headX = Math.floor(Math.random() * columns);
+        const headY = Math.floor(Math.random() * rows);
+        const direction = SNAKE_DIRECTIONS[Math.floor(Math.random() * SNAKE_DIRECTIONS.length)];
+        const segments = Array.from({ length: SNAKE_LENGTH }, (_, part) => ({
+          x: (headX - direction.x * part + columns) % columns,
+          y: (headY - direction.y * part + rows) % rows,
+        }));
+        const keys = segments.map((segment) => `${segment.x},${segment.y}`);
+
+        if (new Set(keys).size !== SNAKE_LENGTH || keys.some((key) => occupied.has(key))) continue;
+
+        snake = {
+          segments,
+          direction,
+          stepsUntilTurn: 3 + Math.floor(Math.random() * 6),
+          nextStep: performance.now() + Math.random() * 700,
+          colorIndex: index % STAR_COLORS.length,
+        };
+        keys.forEach((key) => occupied.add(key));
+      }
+
+      if (snake) snakes.push(snake);
+    }
+  }
+
+  function updateSnake(snake, now) {
+    if (now < snake.nextStep) return;
+    const columns = Math.max(1, Math.floor(w / SNAKE_CELL));
+    const rows = Math.max(1, Math.floor(h / SNAKE_CELL));
+
+    const otherSegments = new Set();
+    snakes.forEach((otherSnake) => {
+      if (otherSnake === snake) return;
+      otherSnake.segments.forEach((segment) => otherSegments.add(`${segment.x},${segment.y}`));
+    });
+    const ownBody = new Set(snake.segments.slice(0, -1).map((segment) => `${segment.x},${segment.y}`));
+    const head = snake.segments[0];
+    const safeDirections = SNAKE_DIRECTIONS.filter((direction) => {
+      const x = (head.x + direction.x + columns) % columns;
+      const y = (head.y + direction.y + rows) % rows;
+      const key = `${x},${y}`;
+      return !otherSegments.has(key) && !ownBody.has(key);
+    });
+
+    if (safeDirections.length === 0) {
+      snake.nextStep = now + 190;
+      return;
+    }
+
+    const currentDirectionIsSafe = safeDirections.some((direction) => (
+      direction.x === snake.direction.x && direction.y === snake.direction.y
+    ));
+    let nextDirection = currentDirectionIsSafe
+      ? snake.direction
+      : safeDirections[Math.floor(Math.random() * safeDirections.length)];
+
+    if (snake.stepsUntilTurn <= 0) {
+      const perpendicularDirections = safeDirections.filter((direction) => (
+        direction.x * snake.direction.x + direction.y * snake.direction.y === 0
+      ));
+      if (perpendicularDirections.length && Math.random() < 0.65) {
+        nextDirection = perpendicularDirections[Math.floor(Math.random() * perpendicularDirections.length)];
+      }
+      snake.stepsUntilTurn = 3 + Math.floor(Math.random() * 6);
+    } else {
+      snake.stepsUntilTurn--;
+    }
+
+    snake.direction = nextDirection;
+    snake.segments.unshift({
+      x: (head.x + nextDirection.x + columns) % columns,
+      y: (head.y + nextDirection.y + rows) % rows,
+    });
+    snake.segments.pop();
+    snake.nextStep = now + 190;
+  }
+
+  function drawSnake() {
+    if (reduceMotion) return;
+
+    ctx.save();
+    snakes.forEach((snake) => {
+      snake.segments.forEach((segment, index) => {
+        ctx.globalAlpha = index === 0 ? 0.18 : 0.07 + (1 - index / SNAKE_LENGTH) * 0.045;
+        ctx.fillStyle = STAR_COLORS[index === 0 ? (snake.colorIndex + 1) % STAR_COLORS.length : snake.colorIndex];
+        ctx.fillRect(
+          segment.x * SNAKE_CELL + 2,
+          segment.y * SNAKE_CELL + 2,
+          SNAKE_CELL - 4,
+          SNAKE_CELL - 4
+        );
+      });
+    });
+    ctx.restore();
   }
 
   function drawGrid() {
@@ -270,7 +591,7 @@ let heroScrollBoost = 0;
       ctx.lineTo(x, halfExtent);
     }
     ctx.globalAlpha = 0.09;
-    ctx.strokeStyle = "#60770B";
+    ctx.strokeStyle = STAR_COLORS[2];
     ctx.stroke();
 
     ctx.beginPath();
@@ -279,7 +600,7 @@ let heroScrollBoost = 0;
       ctx.lineTo(halfExtent, y);
     }
     ctx.globalAlpha = 0.07;
-    ctx.strokeStyle = "#4E0468";
+    ctx.strokeStyle = STAR_COLORS[6];
     ctx.stroke();
     ctx.restore();
   }
@@ -311,6 +632,10 @@ let heroScrollBoost = 0;
   function frame() {
     ctx.clearRect(0, 0, w, h);
     drawGrid();
+    if (!reduceMotion) {
+      const now = performance.now();
+      snakes.forEach((snake) => updateSnake(snake, now));
+    }
     scrollBoost *= 0.965;
     heroScrollBoost *= 0.94;
     const multiplier = 1 + scrollBoost;
@@ -331,6 +656,7 @@ let heroScrollBoost = 0;
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+    drawSnake();
     drawHeroStars(1 + heroScrollBoost);
 
     if (!reduceMotion) {
@@ -354,11 +680,15 @@ let heroScrollBoost = 0;
   if (!canvas || reduceMotion) return;
   if (!window.matchMedia("(pointer: fine)").matches) return;
 
-  const FLAME_COLORS = ["#ABD613", "#7E9C0E", "#C86FFF", "#9A08CE", "#FFFFFF"];
+  let FLAME_COLORS = [...getPaletteColors(), "#FFFFFF"];
   const PIXEL = 4; // size of each flame pixel
   const ctx = canvas.getContext("2d");
   let particles = [];
   let lastSpawn = 0;
+
+  document.addEventListener("palettechange", () => {
+    FLAME_COLORS = [...getPaletteColors(), "#FFFFFF"];
+  });
 
   function resize() {
     canvas.width = window.innerWidth;
