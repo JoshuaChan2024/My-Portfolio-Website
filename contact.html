@@ -31,19 +31,13 @@
   </header>
 
   <main>
-    <section class="page-hero">
-      <div class="container">
-        <p class="eyebrow">Contact Us</p>
-        <h1>Let's work together.</h1>
-        <p class="lead">Have a project, a question or an opportunity? Send me a message.</p>
-      </div>
-    </section>
-
-    <section style="padding-top: 40px;">
-      <div class="container two-col">
+    <section class="contact-content">
+      <div class="container contact-grid">
         <!-- FORM. Replace YOUR_FORM_ID with your Formspree ID so messages reach your email.
              Sign up free at formspree.io. -->
-        <form class="contact-form" action="https://formspree.io/f/YOUR_FORM_ID" method="POST">
+        <form class="contact-form about-panel" action="https://formspree.io/f/YOUR_FORM_ID" method="POST">
+          <p class="eyebrow">Contact Me</p>
+          <h1>Send me a message</h1>
           <label>
             Name
             <input type="text" name="name" required />
@@ -61,17 +55,33 @@
           </div>
         </form>
 
-        <!-- SOCIAL LINKS. Replace each # with your profile URL. -->
-        <div>
-          <p class="eyebrow">Find me online</p>
+        <!-- SOCIAL LINKS. Replace each # with your profile URL and copy an <li> to add an account. -->
+        <article class="about-panel">
+          <p class="eyebrow">Find me on</p>
           <h2>Social links</h2>
           <p class="lead">You can also reach me through these platforms.</p>
-          <div class="social-links">
-            <a href="https://github.com/JoshuaChan2024" class="btn btn-outline" target="_blank" rel="noopener">GitHub</a>
-            <a href="#" class="btn btn-outline" target="_blank" rel="noopener">LinkedIn</a>
-            <a href="#" class="btn btn-outline" target="_blank" rel="noopener">Instagram</a>
-          </div>
-        </div>
+          <ul class="social-links">
+            <li>
+              <a href="#" target="_blank" rel="noopener">
+                <img class="social-icon" src="images/social-instagram.png" alt="" aria-hidden="true" />
+                Instagram
+              </a>
+            </li>
+            <li>
+              <a href="#" target="_blank" rel="noopener">
+                <img class="social-icon" src="images/social-linkedin.png" alt="" aria-hidden="true" />
+                LinkedIn
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/JoshuaChan2024" target="_blank" rel="noopener">
+                <img class="social-icon social-icon-github" src="images/social-github.png" alt="" aria-hidden="true" />
+                GitHub
+              </a>
+            </li>
+          </ul>
+          <p class="icon-attribution">Social icons from <a href="https://www.flaticon.com/" target="_blank" rel="noopener">Flaticon</a>.</p>
+        </article>
       </div>
     </section>
   </main>
