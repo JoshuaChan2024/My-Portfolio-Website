@@ -909,7 +909,6 @@ body::after {
 .grid[data-layout="list"] .card-thumb {
   width: 260px;
   min-width: 260px;
-  height: 150px;
   margin-bottom: 0;
 }
 
@@ -935,7 +934,7 @@ body::after {
 .card p { color: var(--muted); font-size: 0.95rem; }
 
 .card-thumb {
-  height: 170px;
+  aspect-ratio: 4 / 3;
   border-radius: 14px;
   background: linear-gradient(135deg, var(--olive-dark), var(--plum));
   border: 1px solid var(--border);
@@ -1416,7 +1415,7 @@ footer .container {
   .grid[data-layout="two"],
   .grid[data-layout="three"] { grid-template-columns: 1fr; }
   .grid[data-layout="list"] .card { flex-direction: column; align-items: stretch; }
-  .grid[data-layout="list"] .card-thumb { width: 100%; min-width: 0; height: 170px; }
+  .grid[data-layout="list"] .card-thumb { width: 100%; min-width: 0; }
 
   .two-col { grid-template-columns: 1fr; gap: 48px; }
   .project-image { height: 220px; }
